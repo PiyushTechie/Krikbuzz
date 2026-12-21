@@ -1,0 +1,20 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "build": "pnpm -r build",
+    "build:shared": "pnpm --filter @krikbuzz/shared build",
+    "build:api": "pnpm --filter @krikbuzz/api build",
+    "dev:api": "pnpm --filter @krikbuzz/api dev",
+    "dev:web": "pnpm --filter @krikbuzz/web dev",
+    "db:migrate": "pnpm --filter @krikbuzz/api db:migrate",
+    "db:seed": "pnpm --filter @krikbuzz/api db:seed",
+    "load-test": "pnpm --filter @krikbuzz/api load-test",
+    "test": "pnpm --filter @krikbuzz/api test"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
