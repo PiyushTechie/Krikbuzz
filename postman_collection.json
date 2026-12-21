@@ -1,0 +1,155 @@
+{
+  "info": {
+    "name": "Krikbuzz Live API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000" },
+    { "key": "matchId", "value": "demo" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "Auth - Signup (Fan)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.token) pm.collectionVariables.set('token', json.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Test Fan\",\n  \"email\": \"fan1@example.com\",\n  \"password\": \"password123\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/signup"
+      }
+    },
+    {
+      "name": "Auth - Login (Admin)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.token) pm.collectionVariables.set('token', json.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@krikbuzz.local\",\n  \"password\": \"AdminPassword123!\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "Matches - List",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/matches"
+      }
+    },
+    {
+      "name": "Matches - Balls Since Seq 0",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/balls?since=0"
+      }
+    },
+    {
+      "name": "Matches - Simulate Ball (Admin Only)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate"
+      }
+    },
+    {
+      "name": "Predictions - Submit",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"innings\": 1,\n  \"over\": 3,\n  \"bucket\": \"6-10\"\n}"
+        },
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions"
+      }
+    },
+    {
+      "name": "Predictions - Leaderboard",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/leaderboard"
+      }
+    },
+    {
+      "name": "Chat - Get History",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/chat?limit=50"
+      }
+    },
+    {
+      "name": "Chat - Send Message",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"What a shot!\"\n}"
+        },
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/chat"
+      }
+    },
+    {
+      "name": "AI - Ask the Match",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"Who is the top scorer?\"\n}"
+        },
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/ask"
+      }
+    },
+    {
+      "name": "AI - Innings Summaries",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/matches/{{matchId}}/summaries"
+      }
+    }
+  ]
+}
