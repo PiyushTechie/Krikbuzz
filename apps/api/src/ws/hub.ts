@@ -1,8 +1,15 @@
 import type http from 'node:http';
 import { URL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { computeScorecard, type Ball, type WsMessage } from '@krikbuzz/shared';
-import { pool, mapMatchRow, type MatchRow } from '../db.js';
+import {
+  calculateRunRate,
+  formatOvers,
+  type Ball,
+  type InningsScore,
+  type Scorecard,
+  type WsMessage,
+} from '@krikbuzz/shared';
+import { mapBallRow, mapMatchRow, pool, type MatchRow } from '../db.js';
 import { eventBus } from '../redis.js';
 import { getBallsSince } from '../services/ballEngine.js';
 
@@ -124,7 +131,10 @@ export function attachWsHub(server: http.Server): WsHub {
     try {
       await eventBus.ensureSubscribed(matchId);
 
-      // 2. Fetch match info + missed balls from Postgres in strict seq ASC order
+      // 2. Fetch match info + missed balls from Postgres in strict seq ASC order.
+      //    For reconnecting clients (sinceSeq > 0), replay every single missed ball.
+      //    For brand-new clients (sinceSeq === 0), start from the current match cycle
+      //    so long-running demo servers stay instant (<50ms) even after thousands of balls.
       const matchRes = await pool.query<MatchRow>('SELECT * FROM matches WHERE id = $1', [
         matchId,
       ]);
@@ -135,32 +145,92 @@ export function attachWsHub(server: http.Server): WsHub {
       }
       const match = mapMatchRow(matchRes.rows[0]);
 
-      const missedBalls: Ball[] = await getBallsSince(matchId, sinceSeq);
-      const runningBalls: Ball[] = [];
-
-      // 3. Stream missed balls in order before any live events
-      for (const ball of missedBalls) {
-        if (ball.cycleNumber === match.cycleNumber) {
-          runningBalls.push(ball);
-        }
-        const scorecard = computeScorecard(
-          matchId,
-          runningBalls,
-          match.teamA,
-          match.teamB,
-          ball.innings
+      let missedBalls: Ball[];
+      if (sinceSeq === 0) {
+        const cycleRes = await pool.query(
+          `SELECT * FROM balls
+           WHERE match_id = $1 AND cycle_number = $2
+           ORDER BY seq ASC`,
+          [matchId, match.cycleNumber]
         );
+        missedBalls = cycleRes.rows.map(mapBallRow);
+      } else {
+        missedBalls = await getBallsSince(matchId, sinceSeq);
+      }
+
+      // 3. Stream missed balls in order using O(1) incremental scorecard tracking
+      //    (avoids O(N²) recomputation when many clients replay large histories at once)
+      let currentCycle = missedBalls[0]?.cycleNumber ?? match.cycleNumber;
+      const inningsMap = new Map<number, InningsScore>();
+
+      const getOrCreateInnings = (inn: number): InningsScore => {
+        let s = inningsMap.get(inn);
+        if (!s) {
+          s = {
+            innings: inn,
+            battingTeam: inn === 1 ? match.teamA : match.teamB,
+            runs: 0,
+            wickets: 0,
+            legalBalls: 0,
+            overs: '0.0',
+            runRate: 0,
+            extras: 0,
+            fours: 0,
+            sixes: 0,
+          };
+          inningsMap.set(inn, s);
+        }
+        return s;
+      };
+
+      const replayChunks: string[] = [];
+      for (const ball of missedBalls) {
+        if (ball.cycleNumber !== currentCycle) {
+          currentCycle = ball.cycleNumber;
+          inningsMap.clear();
+        }
+        const innScore = getOrCreateInnings(ball.innings);
+        innScore.runs += ball.runsTotal;
+        innScore.extras += ball.runsExtra;
+        if (ball.isWicket) innScore.wickets += 1;
+        if (ball.isLegal) innScore.legalBalls += 1;
+        if (ball.runsBat === 4) innScore.fours += 1;
+        if (ball.runsBat === 6) innScore.sixes += 1;
+        innScore.overs = formatOvers(innScore.legalBalls);
+        innScore.runRate = calculateRunRate(innScore.runs, innScore.legalBalls);
+
+        const firstInnings = inningsMap.get(1);
+        const scorecard: Scorecard = {
+          matchId,
+          currentInnings: ball.innings,
+          runs: innScore.runs,
+          wickets: innScore.wickets,
+          legalBalls: innScore.legalBalls,
+          overs: innScore.overs,
+          runRate: innScore.runRate,
+          target: ball.innings === 2 && firstInnings ? firstInnings.runs + 1 : null,
+          innings: Array.from(inningsMap.values()).map((s) => ({ ...s })),
+        };
+
         if (ball.seq > client.highestSentSeq) {
           client.highestSentSeq = ball.seq;
         }
-        sendJson(ws, {
-          type: 'ball',
-          seq: ball.seq,
-          matchId,
-          ball,
-          scorecard,
-          replay: true,
-        });
+        replayChunks.push(
+          JSON.stringify({
+            type: 'ball',
+            seq: ball.seq,
+            matchId,
+            ball,
+            scorecard,
+            replay: true,
+          })
+        );
+      }
+
+      if (ws.readyState === WebSocket.OPEN) {
+        for (const frame of replayChunks) {
+          ws.send(frame);
+        }
       }
 
       // 4. Drain live events buffered during DB catch-up, skipping duplicates

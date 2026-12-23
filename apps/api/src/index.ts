@@ -7,6 +7,7 @@ import { enqueueBallCommentary } from './services/ai/commentary.js';
 import { enqueueInningsSummary } from './services/ai/inningsSummary.js';
 import { getCurrentCycleBalls, type RecordBallResult } from './services/ballEngine.js';
 import { getLeaderboard, scorePredictionsForOver } from './services/predictionService.js';
+import { enqueueWicketPush } from './services/pushService.js';
 import { startDemoSimulator } from './services/simulator.js';
 import { attachWsHub } from './ws/hub.js';
 
@@ -22,6 +23,11 @@ async function onBallRecorded(result: RecordBallResult): Promise<void> {
 
   // Non-blocking AI commentary (never delays the live ball fan-out)
   enqueueBallCommentary(result.match.id, result.ball, result.scorecard);
+
+  // Bonus: Async Web Push notification on wickets
+  if (result.ball.isWicket) {
+    enqueueWicketPush(result.match, result.ball, result.scorecard);
+  }
 
   // G2: Innings summary with 3 highlights on innings end
   if (result.inningsCompleted && result.completedInnings !== null) {

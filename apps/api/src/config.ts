@@ -25,7 +25,10 @@ const envSchema = z.object({
   SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(500).default(2500),
   DEMO_OVERS_LIMIT: z.coerce.number().int().min(1).max(50).default(5),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  VAPID_PUBLIC_KEY: z.string().default(''),
+  VAPID_PRIVATE_KEY: z.string().default(''),
+  VAPID_SUBJECT: z.string().default('mailto:admin@krikbuzz.local'),
 });
 
 export const config = envSchema.parse(process.env);
