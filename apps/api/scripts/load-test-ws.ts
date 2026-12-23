@@ -90,6 +90,13 @@ async function run(): Promise<void> {
       victims[i].seqs.length > 0 ? victims[i].seqs[victims[i].seqs.length - 1] : 0;
     sockets[i].close();
   }
+  await sleep(100);
+  // Capture final seq after sockets are closed so in-flight balls don't skew the check
+  for (let i = 0; i < victims.length; i++) {
+    if (victims[i].seqs.length > 0) {
+      victims[i].disconnectedAtSeq = victims[i].seqs[victims[i].seqs.length - 1];
+    }
+  }
   console.log(
     `↷ Disconnected ${victims.length} clients at seq ~${victims[0]?.disconnectedAtSeq ?? 0}. Waiting for ~${WAIT_LIVE_BALLS} more balls...`
   );
@@ -114,10 +121,12 @@ async function run(): Promise<void> {
 
   await sleep(3500);
 
-  const referenceMaxSeq = Math.max(
-    ...results.slice(DISCONNECT_COUNT).flatMap((r) => r.seqs),
-    0
-  );
+  let referenceMaxSeq = 0;
+  for (const r of results.slice(DISCONNECT_COUNT)) {
+    for (const s of r.seqs) {
+      if (s > referenceMaxSeq) referenceMaxSeq = s;
+    }
+  }
 
   let replayFailures = 0;
   for (const v of victims) {
