@@ -12,6 +12,7 @@
     "db:migrate": "pnpm --filter @krikbuzz/api db:migrate",
     "db:seed": "pnpm --filter @krikbuzz/api db:seed",
     "load-test": "pnpm --filter @krikbuzz/api load-test",
+    "load-test-chat": "pnpm --filter @krikbuzz/api load-test-chat",
     "test": "pnpm --filter @krikbuzz/api test"
   },
   "devDependencies": {

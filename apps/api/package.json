@@ -9,6 +9,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "load-test": "tsx scripts/load-test-ws.ts",
+    "load-test-chat": "tsx scripts/load-test-chat.ts",
     "test": "vitest run"
   },
   "dependencies": {

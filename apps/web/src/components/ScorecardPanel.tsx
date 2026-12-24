@@ -40,7 +40,12 @@ export function ScorecardPanel({ balls, scorecard, match }: Props) {
   const shortB = teamB.slice(0, 3).toUpperCase();
   const currentInnings = scorecard?.currentInnings ?? 1;
 
-  const availableInnings = Array.from(new Set(balls.map((b) => b.innings))).sort((a, b) => a - b);
+  const activeCycle =
+    match?.cycleNumber ??
+    (balls.length > 0 ? Math.max(...balls.map((b) => b.cycleNumber)) : 1);
+  const cycleBalls = balls.filter((b) => b.cycleNumber === activeCycle);
+
+  const availableInnings = Array.from(new Set(cycleBalls.map((b) => b.innings))).sort((a, b) => a - b);
   if (availableInnings.length === 0) availableInnings.push(1);
 
   const [selectedInnings, setSelectedInnings] = useState<number>(currentInnings);
@@ -48,7 +53,7 @@ export function ScorecardPanel({ balls, scorecard, match }: Props) {
     ? selectedInnings
     : availableInnings[availableInnings.length - 1];
 
-  const innBalls = balls.filter((b) => b.innings === activeInn);
+  const innBalls = cycleBalls.filter((b) => b.innings === activeInn);
   const battingTeam = activeInn === 1 ? teamA : teamB;
   const squad = activeInn === 1 ? SQUAD_A : SQUAD_B;
   const { batters, bowlers } = computePlayerStats(innBalls);

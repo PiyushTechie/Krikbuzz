@@ -1,3 +1,4 @@
+import { Mic } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 
@@ -136,7 +137,7 @@ export function AskMatchPanel({ matchId }: Props) {
               : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
           }`}
         >
-          🎤
+          <Mic className="h-4 w-4" />
         </button>
         <button
           type="submit"

@@ -45,10 +45,46 @@ const TEAM_B_BATTERS = ['T. Head', 'D. Warner', 'M. Marsh', 'S. Smith', 'G. Maxw
 const TEAM_A_BOWLERS = ['J. Bumrah', 'M. Shami', 'H. Pandya', 'R. Jadeja', 'K. Yadav'];
 const TEAM_B_BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
 
+export function deriveCurrentCrease(
+  innings: number,
+  inningsBalls: Ball[],
+  wicketsSoFar: number
+): { striker: string; nonStriker: string } {
+  const batters = innings === 1 ? TEAM_A_BATTERS : TEAM_B_BATTERS;
+  if (inningsBalls.length === 0) {
+    return { striker: batters[0], nonStriker: batters[1] };
+  }
+
+  const prev = inningsBalls[inningsBalls.length - 1];
+  let striker = prev.striker;
+  let nonStriker = prev.nonStriker;
+
+  if (prev.isWicket) {
+    const nextIdx = Math.min(wicketsSoFar + 1, batters.length - 1);
+    striker = batters[nextIdx];
+  } else {
+    const crossedRuns =
+      prev.extraType === 'bye' || prev.extraType === 'legbye'
+        ? prev.runsExtra
+        : prev.runsBat;
+    if (crossedRuns % 2 === 1) {
+      [striker, nonStriker] = [nonStriker, striker];
+    }
+  }
+
+  // Over-end strike rotation (after 6th legal ball)
+  if (prev.isLegal && prev.ballInOver === 6) {
+    [striker, nonStriker] = [nonStriker, striker];
+  }
+
+  return { striker, nonStriker };
+}
+
 export function pickRandomDelivery(
   innings: number,
   over: number,
-  wickets: number
+  wickets: number,
+  crease?: { striker: string; nonStriker: string }
 ): Required<Omit<RecordBallInput, 'striker' | 'nonStriker' | 'bowler'>> & {
   striker: string;
   nonStriker: string;
@@ -59,8 +95,8 @@ export function pickRandomDelivery(
 
   const strikerIdx = Math.min(wickets, batters.length - 1);
   const nonStrikerIdx = Math.min(wickets + 1, batters.length - 1);
-  const striker = batters[strikerIdx];
-  const nonStriker = batters[nonStrikerIdx] ?? batters[0];
+  const striker = crease?.striker ?? batters[strikerIdx];
+  const nonStriker = crease?.nonStriker ?? (batters[nonStrikerIdx] ?? batters[0]);
   const bowler = bowlers[over % bowlers.length];
 
   const roll = Math.random();
@@ -233,7 +269,8 @@ export async function recordBall(
     const wicketsSoFar = inningsBalls.filter((b) => b.isWicket).length;
     const activeOver = Math.floor(legalBallsSoFar / 6);
 
-    const fallback = pickRandomDelivery(match.current_innings, activeOver, wicketsSoFar);
+    const crease = deriveCurrentCrease(match.current_innings, inningsBalls, wicketsSoFar);
+    const fallback = pickRandomDelivery(match.current_innings, activeOver, wicketsSoFar, crease);
     const extraType: ExtraType = input.extraType ?? fallback.extraType;
     const isLegal = isExtraLegal(extraType);
     const runsBat = input.runsBat ?? fallback.runsBat;

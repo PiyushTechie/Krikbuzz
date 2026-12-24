@@ -145,6 +145,7 @@ export interface WsBallMessage {
   matchId: string;
   ball: Ball;
   scorecard: Scorecard;
+  matchStatus?: MatchStatus;
   replay?: boolean;
 }
 

@@ -8,6 +8,7 @@ import {
   type AppView,
   type MatchTab,
 } from './components/ScoreboardHeader';
+import { ToastContainer, type ToastItem, type ToastVariant } from './components/Toast';
 import { useMatchStream } from './hooks/useMatchStream';
 import { clearAuth, getStoredUser } from './lib/api';
 
@@ -37,13 +38,17 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MatchTab>('commentary');
   const [news, setNews] = useState<NewsArticle[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
-  const [wicketToast, setWicketToast] = useState<string | null>(null);
-  const [authToast, setAuthToast] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [lastToastSeq, setLastToastSeq] = useState<number>(0);
 
-  const showAuthToast = (message: string) => {
-    setAuthToast(message);
-    setTimeout(() => setAuthToast(null), 5000);
+  const dismissToast = (id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const pushToast = (variant: ToastVariant, title: string, message: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, variant, title, message }]);
+    setTimeout(() => dismissToast(id), 4500);
   };
 
   const stream = useMatchStream(MATCH_ID);
@@ -54,7 +59,7 @@ export default function App() {
         : stream.match.teamB
       : 'India';
 
-  // Show an immediate in-app wicket toast whenever a new live wicket falls
+  // Show a sleek in-app wicket toast whenever a new live wicket falls
   useEffect(() => {
     const latest = stream.balls[stream.balls.length - 1];
     if (!latest || !latest.isWicket || latest.seq <= lastToastSeq) return;
@@ -63,11 +68,12 @@ export default function App() {
       return;
     }
     setLastToastSeq(latest.seq);
-    setWicketToast(
-      `WICKET! ${latest.bowler} dismisses ${latest.striker} (${latest.wicketType ?? 'out'})`
+    pushToast(
+      'wicket',
+      `WICKET! ${latest.striker} out`,
+      `${latest.bowler} dismisses ${latest.striker} (${latest.wicketType ?? 'out'}) in over ${latest.over}.${latest.ballInOver}.`
     );
-    const timer = setTimeout(() => setWicketToast(null), 5000);
-    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.balls, lastToastSeq]);
 
   useEffect(() => {
@@ -118,9 +124,10 @@ export default function App() {
           onTabChange={setActiveTab}
           onOpenAuth={() => setAuthOpen(true)}
           onLogout={handleLogout}
+          onNotify={pushToast}
         />
 
-        <main className="mx-auto mt-2.5 max-w-[1000px]">
+        <main className="mx-auto mt-2.5 max-w-[1280px]">
           {stream.error && (
             <p
               role="alert"
@@ -283,46 +290,14 @@ export default function App() {
         onClose={() => setAuthOpen(false)}
         onAuthenticated={(u) => {
           setUser(u);
-          showAuthToast(`Welcome back, ${u.name}!`);
+          pushToast('success', 'Welcome back', `Signed in as ${u.name}.`);
         }}
         onSignupSuccess={(name) => {
-          showAuthToast(`Account created for ${name}! You can log in now.`);
+          pushToast('success', 'Account created', `Account created for ${name}! You can log in now.`);
         }}
       />
 
-      {/* Auth Confirmation Toast */}
-      {authToast && (
-        <div
-          role="status"
-          className="fixed right-4 top-4 z-50 flex items-center gap-3 rounded-lg border border-emerald-200 bg-[#009270] px-4 py-3 text-xs font-semibold text-white shadow-xl"
-        >
-          <span>{authToast}</span>
-          <button
-            onClick={() => setAuthToast(null)}
-            aria-label="Dismiss notification"
-            className="text-sm font-bold leading-none text-white/80 hover:text-white"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      {/* Live Wicket In-App Toast */}
-      {wicketToast && (
-        <div
-          role="alert"
-          className="fixed right-4 top-4 z-50 flex items-center gap-3 rounded-lg border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-semibold text-white shadow-xl"
-        >
-          <span>{wicketToast}</span>
-          <button
-            onClick={() => setWicketToast(null)}
-            aria-label="Dismiss alert"
-            className="text-sm font-bold leading-none text-white/80 hover:text-white"
-          >
-            ×
-          </button>
-        </div>
-      )}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

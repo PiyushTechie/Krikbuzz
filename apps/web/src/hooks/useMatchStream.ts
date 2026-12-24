@@ -31,6 +31,7 @@ export function useMatchStream(matchId: string) {
   const [error, setError] = useState<string | null>(null);
 
   const lastSeqRef = useRef<number>(cached.current?.lastSeq ?? 0);
+  const activeCycleRef = useRef<number>(cached.current?.match?.cycleNumber ?? 0);
   const matchRef = useRef<MatchSummary | null>(cached.current?.match ?? null);
   const scorecardRef = useRef<Scorecard | null>(cached.current?.scorecard ?? null);
 
@@ -57,6 +58,7 @@ export function useMatchStream(matchId: string) {
 
         const targetMatch = matchesRes.matches.find((m) => m.id === matchId) ?? null;
         if (targetMatch) {
+          activeCycleRef.current = targetMatch.cycleNumber;
           setMatch(targetMatch);
           if (targetMatch.scorecard) setScorecard(targetMatch.scorecard);
         }
@@ -117,10 +119,16 @@ export function useMatchStream(matchId: string) {
               lastSeqRef.current = msg.seq;
               setLastSeq(msg.seq);
             }
+            if (msg.ball.cycleNumber > activeCycleRef.current) {
+              activeCycleRef.current = msg.ball.cycleNumber;
+              setSummaries([]);
+            }
             setScorecard(msg.scorecard);
             setBalls((prev) => {
               if (prev.some((b) => b.seq === msg.seq)) return prev;
-              const next = [...prev, msg.ball].slice(-80);
+              // Never mix balls from previous match cycles into the current cycle's view
+              const sameCycle = prev.filter((b) => b.cycleNumber === msg.ball.cycleNumber);
+              const next = [...sameCycle, msg.ball].slice(-80);
               saveOfflineSnapshot(matchRef.current, msg.scorecard, next, lastSeqRef.current);
               setCachedAt(new Date().toISOString());
               return next;
@@ -129,6 +137,8 @@ export function useMatchStream(matchId: string) {
               prev
                 ? {
                     ...prev,
+                    cycleNumber: msg.ball.cycleNumber,
+                    status: msg.matchStatus ?? prev.status,
                     currentInnings: msg.ball.innings,
                     currentOver: msg.ball.over,
                     lastSeq: msg.seq,
