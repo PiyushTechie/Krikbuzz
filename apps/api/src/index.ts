@@ -18,6 +18,7 @@ async function onBallRecorded(result: RecordBallResult): Promise<void> {
     matchId: result.match.id,
     ball: result.ball,
     scorecard: result.scorecard,
+    matchStatus: result.match.status,
     replay: false,
   });
 

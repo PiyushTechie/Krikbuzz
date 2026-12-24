@@ -8,6 +8,7 @@ import {
   type Scorecard,
   type User,
 } from '@krikbuzz/shared';
+import { Activity, ClipboardList, Table2, Users } from 'lucide-react';
 import { AskMatchPanel } from './AskMatchPanel';
 import { BallFeed } from './BallFeed';
 import { ChatPanel } from './ChatPanel';
@@ -70,12 +71,35 @@ export function MatchDetailView({
   const activeShort = activeInnings === 1 ? shortA : shortB;
 
   const inn1 = scorecard?.innings.find((i) => i.innings === 1);
-  const currentInnBalls = balls.filter((b) => b.innings === activeInnings);
+  const activeCycle =
+    match?.cycleNumber ??
+    (balls.length > 0 ? Math.max(...balls.map((b) => b.cycleNumber)) : 1);
+  const currentInnBalls = balls.filter(
+    (b) => b.cycleNumber === activeCycle && b.innings === activeInnings
+  );
   const { batters, bowlers } = computePlayerStats(currentInnBalls);
 
   const latestBall = currentInnBalls.length > 0 ? currentInnBalls[currentInnBalls.length - 1] : null;
   const notOutBatters = batters.filter((b) => !b.isOut).slice(0, 2);
-  const displayBatters = notOutBatters.length > 0 ? notOutBatters : batters.slice(0, 2);
+  const displayBatters = [...(notOutBatters.length > 0 ? notOutBatters : batters.slice(0, 2))];
+
+  // Always show both batters at the crease — even before the non-striker faces a ball
+  if (
+    latestBall &&
+    displayBatters.length === 1 &&
+    latestBall.nonStriker &&
+    latestBall.nonStriker !== displayBatters[0].name
+  ) {
+    displayBatters.push({
+      name: latestBall.nonStriker,
+      runs: 0,
+      balls: 0,
+      fours: 0,
+      sixes: 0,
+      strikeRate: 0,
+      isOut: false,
+    });
+  }
   const displayBowlers = bowlers.slice(0, 2);
 
   const lastWicket = [...currentInnBalls].reverse().find((b) => b.isWicket) ?? null;
@@ -169,15 +193,29 @@ export function MatchDetailView({
                 {/* Deep Navy Score Header */}
                 <div className="bg-gradient-to-r from-[#0a2e5c] to-[#0f4587] px-5 py-4 text-white" aria-live="polite">
                   {activeInnings === 2 && inn1 && (
-                    <p className="mb-1 text-[14px] font-medium tabular-nums text-sky-100">
-                      {shortA} {inn1.runs} - {inn1.wickets} ({inn1.overs})
+                    <p className="mb-1.5 flex items-center gap-2 text-[14px] font-medium tabular-nums text-sky-100">
+                      <img
+                        src="https://flagcdn.com/w40/in.png"
+                        alt={`${teamA} flag`}
+                        className="h-[14px] w-[21px] rounded-[2px] border border-white/30 object-cover"
+                      />
+                      <span>
+                        {shortA} {inn1.runs} - {inn1.wickets} ({inn1.overs})
+                      </span>
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-baseline gap-3">
-                    <span className="text-[26px] font-bold leading-none tabular-nums sm:text-[30px]">
-                      {activeShort} {scorecard ? `${scorecard.runs} - ${scorecard.wickets}` : '0 - 0'}{' '}
-                      ({scorecard?.overs ?? '0.0'})
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-2.5 text-[26px] font-bold leading-none tabular-nums sm:text-[30px]">
+                      <img
+                        src={`https://flagcdn.com/w80/${activeInnings === 1 ? 'in' : 'au'}.png`}
+                        alt={`${activeTeamName} flag`}
+                        className="h-[22px] w-[33px] rounded-[3px] border border-white/30 object-cover shadow-sm"
+                      />
+                      <span>
+                        {activeShort} {scorecard ? `${scorecard.runs} - ${scorecard.wickets}` : '0 - 0'}{' '}
+                        ({scorecard?.overs ?? '0.0'})
+                      </span>
                     </span>
                     <span className="text-[12px] text-sky-100">
                       <strong className="font-semibold text-white">CRR:</strong>{' '}
@@ -192,11 +230,30 @@ export function MatchDetailView({
                   </div>
 
                   <p className="mt-2 text-[13px] font-medium text-white/95">
-                    {runsNeeded != null && ballsRemaining > 0
-                      ? `${activeTeamName} need ${runsNeeded} runs in ${ballsRemaining} balls`
-                      : runsNeeded === 0
-                        ? `${activeTeamName} won the match!`
-                        : `${activeTeamName} batting • Innings ${activeInnings} live`}
+                    {(() => {
+                      if (match?.status === 'completed' && inn1 && scorecard) {
+                        const wkLeft = Math.max(0, 10 - scorecard.wickets);
+                        if (scorecard.target != null && scorecard.runs >= scorecard.target) {
+                          return `${teamB} won by ${wkLeft} wicket${wkLeft === 1 ? '' : 's'} — next match starting shortly…`;
+                        }
+                        if (scorecard.runs < inn1.runs) {
+                          const runDiff = inn1.runs - scorecard.runs;
+                          return `${teamA} won by ${runDiff} run${runDiff === 1 ? '' : 's'} — next match starting shortly…`;
+                        }
+                        return 'Match Tied! — next match starting shortly…';
+                      }
+                      if (match?.status === 'innings_break' && inn1) {
+                        return `Innings Break • ${teamB} need ${inn1.runs + 1} runs in ${maxLegalBalls} balls`;
+                      }
+                      if (runsNeeded != null && ballsRemaining > 0) {
+                        return `${activeTeamName} need ${runsNeeded} runs in ${ballsRemaining} balls`;
+                      }
+                      if (runsNeeded === 0) {
+                        const wkLeft = Math.max(0, 10 - (scorecard?.wickets ?? 0));
+                        return `${activeTeamName} won by ${wkLeft} wicket${wkLeft === 1 ? '' : 's'}!`;
+                      }
+                      return `${activeTeamName} batting • Innings ${activeInnings} live`;
+                    })()}
                   </p>
                 </div>
 
@@ -373,18 +430,19 @@ export function MatchDetailView({
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ['scorecard', '📊 Scorecard'],
-                    ['overs', '🏏 Overs'],
-                    ['points', '📋 Points Table'],
-                    ['squads', '👥 Squads'],
+                    ['scorecard', 'Scorecard', ClipboardList],
+                    ['overs', 'Overs', Activity],
+                    ['points', 'Points Table', Table2],
+                    ['squads', 'Squads', Users],
                   ] as const
-                ).map(([tabId, label]) => (
+                ).map(([tabId, label, Icon]) => (
                   <button
                     key={tabId}
                     onClick={() => onTabChange(tabId)}
-                    className="rounded border border-slate-200 bg-white px-3.5 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm hover:border-[#009270] hover:text-[#009270]"
+                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3.5 py-1.5 text-[12px] font-medium text-slate-700 shadow-sm hover:border-[#009270] hover:text-[#009270]"
                   >
-                    {label}
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
                   </button>
                 ))}
               </div>

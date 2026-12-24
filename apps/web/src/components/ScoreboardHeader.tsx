@@ -1,3 +1,11 @@
+import {
+  ClipboardList,
+  MessageSquare,
+  Radio,
+  Sparkles,
+  Target,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Ball, MatchSummary, Scorecard, User } from '@krikbuzz/shared';
 import { useEffect, useState } from 'react';
 import type { ConnectionState } from '../hooks/useMatchStream';
@@ -20,6 +28,8 @@ export type MatchTab =
   | 'chat'
   | 'ask';
 
+import type { ToastVariant } from './Toast';
+
 interface Props {
   view: AppView;
   match: MatchSummary | null;
@@ -35,6 +45,7 @@ interface Props {
   onTabChange: (tab: MatchTab) => void;
   onOpenAuth: () => void;
   onLogout: () => void;
+  onNotify?: (variant: ToastVariant, title: string, message: string) => void;
 }
 
 const BADGE_DOT: Record<ConnectionState, string> = {
@@ -44,12 +55,12 @@ const BADGE_DOT: Record<ConnectionState, string> = {
   offline: 'bg-rose-300',
 };
 
-const QUICK_ACCESS_ITEMS: Array<{ id: MatchTab; label: string; icon: string }> = [
-  { id: 'commentary', label: 'India - Men (Live)', icon: '🏏' },
-  { id: 'scorecard', label: 'Full Scorecard', icon: '📋' },
-  { id: 'predictions', label: 'Predictions', icon: '🎯' },
-  { id: 'chat', label: 'Fan Chat', icon: '💬' },
-  { id: 'ask', label: 'Ask Match AI', icon: '✨' },
+const QUICK_ACCESS_ITEMS: Array<{ id: MatchTab; label: string; Icon: LucideIcon }> = [
+  { id: 'commentary', label: 'India - Men (Live)', Icon: Radio },
+  { id: 'scorecard', label: 'Full Scorecard', Icon: ClipboardList },
+  { id: 'predictions', label: 'Predictions', Icon: Target },
+  { id: 'chat', label: 'Fan Chat', Icon: MessageSquare },
+  { id: 'ask', label: 'Ask Match AI', Icon: Sparkles },
 ];
 
 export function CricbuzzHeader({
@@ -67,9 +78,9 @@ export function CricbuzzHeader({
   onTabChange,
   onOpenAuth,
   onLogout,
+  onNotify,
 }: Props) {
   const [alertsState, setAlertsState] = useState<'idle' | 'on' | 'info'>('idle');
-  const [alertsMsg, setAlertsMsg] = useState<string | null>(null);
 
   const teamA = match?.teamA ?? 'India';
   const teamB = match?.teamB ?? 'Australia';
@@ -93,36 +104,44 @@ export function CricbuzzHeader({
       const res = await disableWicketAlerts();
       if (res.ok) {
         setAlertsState('idle');
-        setAlertsMsg(res.message);
-        setTimeout(() => setAlertsMsg(null), 3000);
+        onNotify?.('alerts_off', 'Alerts Turned Off', 'You will no longer receive wicket push alerts.');
       } else {
-        setAlertsMsg(res.message);
+        onNotify?.('info', 'Could Not Disable Alerts', res.message);
       }
       return;
     }
 
     const res = await enableWicketAlerts();
-    setAlertsState(res.ok ? 'on' : 'info');
-    setAlertsMsg(res.message);
-    if (!res.ok) setTimeout(() => setAlertsMsg(null), 5000);
+    if (res.ok) {
+      setAlertsState('on');
+      onNotify?.('alerts_on', 'Alerts Turned On', 'You will get instant notifications when wickets fall.');
+    } else {
+      setAlertsState('info');
+      onNotify?.('info', 'Alerts Unavailable', res.message);
+    }
   };
 
   return (
-    <div className="mx-auto max-w-[1000px]">
+    <div className="mx-auto max-w-[1280px]">
       {/* 1. Classic Cricbuzz Emerald Global Navbar */}
       <header className="bg-[#009270] text-white">
         <div className="flex h-[50px] items-center justify-between px-4">
           <div className="flex items-center gap-5 min-w-0">
             <button
               onClick={onGoHome}
-              className="shrink-0 text-[22px] font-bold lowercase leading-none tracking-tight text-white"
+              className="flex shrink-0 items-center"
+              aria-label="Krikbuzz Live home"
             >
-              krikbuzz
+              <img
+                src="/krikbuzz-logo.png"
+                alt="krikbuzz"
+                className="h-9 w-auto rounded object-contain"
+              />
             </button>
 
             <nav
               aria-label="Primary navigation"
-              className="hidden md:flex items-center gap-4 text-[13px] font-medium text-white/95"
+              className="hidden md:flex items-center gap-5 whitespace-nowrap text-[13px] font-medium text-white/95"
             >
               <button onClick={() => onOpenMatch('commentary')} className="hover:text-white/80">
                 Live Scores
@@ -139,9 +158,9 @@ export function CricbuzzHeader({
               <button onClick={() => onOpenMatch('ask')} className="hover:text-white/80">
                 Ask AI
               </button>
-              <span className="cursor-default text-white/80">Series ▾</span>
-              <span className="cursor-default text-white/80">Teams ▾</span>
-              <span className="cursor-default text-white/80">Rankings ▾</span>
+              <span className="shrink-0 cursor-default whitespace-nowrap text-white/80">Series ▾</span>
+              <span className="shrink-0 cursor-default whitespace-nowrap text-white/80">Teams ▾</span>
+              <span className="shrink-0 cursor-default whitespace-nowrap text-white/80">Rankings ▾</span>
             </nav>
           </div>
 
@@ -149,20 +168,27 @@ export function CricbuzzHeader({
             <button
               type="button"
               onClick={() => void handleToggleAlerts()}
-              title={alertsState === 'on' ? 'Click to turn off Wicket Alerts' : 'Enable Wicket Push Alerts'}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-800 hover:bg-emerald-50"
+              title={alertsState === 'on' ? 'Click to turn alerts off' : 'Click to turn alerts on'}
+              className="hidden sm:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-800 hover:bg-emerald-50"
             >
               {alertsState === 'on' ? (
                 <>
                   <img
+                    src="/notification-off.gif"
+                    alt="Turn alerts off"
+                    className="h-4 w-4 rounded-full object-cover"
+                  />
+                  <span>Alerts Off</span>
+                </>
+              ) : (
+                <>
+                  <img
                     src="/notification.gif"
-                    alt="Notifications on"
+                    alt="Turn alerts on"
                     className="h-4 w-4 rounded-full object-cover"
                   />
                   <span>Alerts On</span>
                 </>
-              ) : (
-                <span>Wicket Alerts</span>
               )}
             </button>
 
@@ -176,7 +202,7 @@ export function CricbuzzHeader({
                 </span>
                 <button
                   onClick={onLogout}
-                  className="rounded border border-white/50 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20"
+                  className="whitespace-nowrap rounded border border-white/50 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20"
                 >
                   Log out
                 </button>
@@ -209,35 +235,17 @@ export function CricbuzzHeader({
               <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${BADGE_DOT[connState]}`} />
               {shortA} vs {shortB} - {connState === 'live' ? 'Live' : connState}
             </button>
-            <span className="h-3.5 w-px bg-white/15" />
-            <span className="flex h-full items-center px-3.5 text-slate-200">
-              SL vs IND - IND won
-            </span>
-            <span className="hidden sm:block h-3.5 w-px bg-white/15" />
-            <span className="hidden sm:flex h-full items-center px-3.5 text-slate-200">
-              INDW vs RSAW - INDW won
-            </span>
-            <span className="hidden md:block h-3.5 w-px bg-white/15" />
-            <span className="hidden md:flex h-full items-center px-3.5 text-slate-200">
-              BANW vs NZW - NZW won
-            </span>
           </div>
           <span className="shrink-0 px-3 text-[11px] font-semibold text-white">
-            ALL <span className="text-[9px]">▾</span>
+            LIVE
           </span>
         </div>
       </header>
 
-      {alertsMsg && alertsState === 'info' && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-[11px] text-amber-900">
-          {alertsMsg}
-        </div>
-      )}
-
-      {/* 3. Horizontal Score Cards Strip (Homepage only — match detail page has its own hero!) */}
+      {/* 3. Live Match Score Card (Homepage only — real demo match only!) */}
       {view === 'home' && (<>
       <div className="relative mt-2.5">
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {/* Card 1: LIVE Match — click anywhere to open Live Match Centre */}
           <article
             onClick={() => onOpenMatch('commentary')}
@@ -299,119 +307,25 @@ export function CricbuzzHeader({
             </div>
           </article>
 
-          {/* Card 2: Companion Match Card */}
-          <article className="hidden sm:flex flex-col justify-between overflow-hidden rounded border border-slate-200 bg-white">
-            <div className="p-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                <span className="truncate">1st T20I • Sri Lanka Tour</span>
-                <span className="shrink-0 rounded-full bg-[#4a4a4a] px-2 py-0.5 text-[9px] font-bold text-white">
-                  T20
-                </span>
-              </div>
-              <div className="mt-2 space-y-1.5">
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="flex items-center gap-2 font-medium text-slate-600">
-                    <img
-                      src="https://flagcdn.com/w40/lk.png"
-                      alt="Sri Lanka flag"
-                      className="h-[14px] w-[21px] rounded-[2px] border border-slate-200 object-cover"
-                    />
-                    SL
-                  </span>
-                  <span className="font-medium tabular-nums text-slate-600">168-8 (20)</span>
-                </div>
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="flex items-center gap-2 font-bold text-slate-900">
-                    <img
-                      src="https://flagcdn.com/w40/in.png"
-                      alt="India flag"
-                      className="h-[14px] w-[21px] rounded-[2px] border border-slate-200 object-cover"
-                    />
-                    IND
-                  </span>
-                  <span className="font-bold tabular-nums text-slate-900">169-5 (16.3)</span>
-                </div>
-              </div>
-              <p className="mt-2.5 truncate text-[11px] font-medium text-[#1866db]">
-                India won by 5 wkts
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-3 bg-[#f0f0f0] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-              <button onClick={() => onOpenMatch('predictions')} className="hover:text-[#009270]">
-                Points Table
-              </button>
-              <button onClick={() => onOpenMatch('scorecard')} className="hover:text-[#009270]">
-                Schedule
-              </button>
-            </div>
-          </article>
-
-          {/* Card 3: Companion Match Card */}
-          <article className="hidden lg:flex flex-col justify-between overflow-hidden rounded border border-slate-200 bg-white">
-            <div className="p-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                <span className="truncate">3rd ODI • Women&apos;s Tour</span>
-                <span className="shrink-0 rounded-full bg-[#1866db] px-2 py-0.5 text-[9px] font-bold text-white">
-                  ODI
-                </span>
-              </div>
-              <div className="mt-2 space-y-1.5">
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="flex items-center gap-2 font-bold text-slate-900">
-                    <img
-                      src="https://flagcdn.com/w40/in.png"
-                      alt="India flag"
-                      className="h-[14px] w-[21px] rounded-[2px] border border-slate-200 object-cover"
-                    />
-                    INDW
-                  </span>
-                  <span className="font-bold tabular-nums text-slate-900">378-5 (50)</span>
-                </div>
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="flex items-center gap-2 font-medium text-slate-600">
-                    <img
-                      src="https://flagcdn.com/w40/za.png"
-                      alt="South Africa flag"
-                      className="h-[14px] w-[21px] rounded-[2px] border border-slate-200 object-cover"
-                    />
-                    RSAW
-                  </span>
-                  <span className="font-medium tabular-nums text-slate-600">224 (38.3)</span>
-                </div>
-              </div>
-              <p className="mt-2.5 truncate text-[11px] font-medium text-[#1866db]">
-                India Women won by 154 runs
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-3 bg-[#f0f0f0] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-              <button onClick={() => onOpenMatch('ask')} className="hover:text-[#009270]">
-                Ask AI
-              </button>
-              <button onClick={() => onOpenMatch('chat')} className="hover:text-[#009270]">
-                Fan Chat
-              </button>
-            </div>
-          </article>
-
-          {/* Card 4: Predictions Promo Card */}
-          <article className="hidden lg:flex flex-col justify-between overflow-hidden rounded border border-slate-200 bg-white">
-            <div className="flex h-full flex-col justify-between bg-gradient-to-br from-[#005f4a] to-[#009270] p-3 text-white">
+          {/* Card 2: Live Predictions Game Card */}
+          <article className="flex flex-col justify-between overflow-hidden rounded border border-slate-200 bg-white">
+            <div className="flex h-full flex-col justify-between bg-gradient-to-br from-[#005f4a] to-[#009270] p-4 text-white">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-100">
                   Krikbuzz Live Game
                 </p>
-                <p className="mt-1 text-[15px] font-bold leading-tight">
-                  Predict Next Over Runs & Win
+                <p className="mt-1 text-[16px] font-bold leading-tight">
+                  Predict Next Over Runs &amp; Win
                 </p>
-                <p className="mt-1 text-[11px] text-emerald-100">
+                <p className="mt-1 text-[12px] text-emerald-100">
                   Exact 10 pts · Adjacent 3 pts · Live leaderboard
                 </p>
               </div>
-              <div className="mt-2 flex items-center justify-between text-[11px]">
+              <div className="mt-3 flex items-center justify-between text-[11px]">
                 <span className="tabular-nums text-emerald-100">Live Match</span>
                 <button
                   onClick={() => onOpenMatch('predictions')}
-                  className="rounded bg-white px-2.5 py-1 text-[10px] font-bold text-[#007a5e] hover:bg-emerald-50"
+                  className="rounded bg-white px-3 py-1.5 text-[11px] font-bold text-[#007a5e] hover:bg-emerald-50"
                 >
                   Play Now
                 </button>
@@ -419,15 +333,6 @@ export function CricbuzzHeader({
             </div>
           </article>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onOpenMatch('commentary')}
-          aria-label="Open live match centre"
-          className="hidden lg:flex absolute -right-3 top-1/2 h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#009270] text-lg font-bold text-white shadow-md hover:bg-[#007a5e]"
-        >
-          ›
-        </button>
       </div>
 
       {/* 4. Quick Access Strip (Homepage only) */}
@@ -443,7 +348,7 @@ export function CricbuzzHeader({
                 : 'bg-[#f0f1f0] text-slate-800 hover:bg-slate-200'
             }`}
           >
-            <span className="text-[11px]">{item.icon}</span>
+            <item.Icon className="h-3.5 w-3.5" />
             <span>{item.label}</span>
           </button>
         ))}

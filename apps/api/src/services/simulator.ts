@@ -53,9 +53,11 @@ export function startDemoSimulator(
 
   let stopped = false;
   let runningTick = false;
+  let pausedUntilMs = 0;
 
   const tick = async () => {
     if (stopped || runningTick) return;
+    if (Date.now() < pausedUntilMs) return;
     runningTick = true;
 
     try {
@@ -64,6 +66,12 @@ export function startDemoSimulator(
 
       const result = await recordBall('demo');
       await onBallRecorded(result);
+
+      if (result.matchCompleted) {
+        // Brief 5s pause after match ends so fans can see the winner banner
+        pausedUntilMs = Date.now() + 5_000;
+        console.log(`[sim:${config.INSTANCE_ID}] match completed — pausing 5s before next cycle`);
+      }
     } catch (err) {
       console.error(`[sim:${config.INSTANCE_ID}] tick failed:`, err);
     } finally {
