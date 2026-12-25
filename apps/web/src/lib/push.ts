@@ -1,4 +1,4 @@
-import { getStoredToken } from './api';
+import { apiUrl, getStoredToken } from './api';
 
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -22,7 +22,7 @@ export async function enableWicketAlerts(): Promise<EnablePushResult> {
     return { ok: false, message: 'Push notifications are not supported in this browser.' };
   }
 
-  const keyRes = await fetch('/api/push/public-key');
+  const keyRes = await fetch(apiUrl('/api/push/public-key'));
   const keyData = (await keyRes.json().catch(() => ({}))) as {
     enabled?: boolean;
     publicKey?: string | null;
@@ -53,7 +53,7 @@ export async function enableWicketAlerts(): Promise<EnablePushResult> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const saveRes = await fetch('/api/push/subscribe', {
+  const saveRes = await fetch(apiUrl('/api/push/subscribe'), {
     method: 'POST',
     headers,
     body: JSON.stringify(subscription.toJSON()),
@@ -86,7 +86,7 @@ export async function disableWicketAlerts(): Promise<EnablePushResult> {
     const registration = await navigator.serviceWorker.ready;
     const subscription = await registration.pushManager.getSubscription();
     if (subscription) {
-      await fetch('/api/push/subscribe', {
+      await fetch(apiUrl('/api/push/subscribe'), {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ endpoint: subscription.endpoint }),

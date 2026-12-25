@@ -9,6 +9,22 @@ import type {
   User,
 } from '@krikbuzz/shared';
 
+const RAW_API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? '';
+export const API_BASE = RAW_API_URL.replace(/\/+$/, '');
+
+export function getWsUrl(pathWithQuery: string): string {
+  if (API_BASE) {
+    const wsBase = API_BASE.replace(/^http:\/\//i, 'ws://').replace(/^https:\/\//i, 'wss://');
+    return `${wsBase}${pathWithQuery}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}${pathWithQuery}`;
+}
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 const TOKEN_KEY = 'krikbuzz_token';
 const USER_KEY = 'krikbuzz_user';
 
@@ -55,7 +71,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
 
   if (!res.ok) {

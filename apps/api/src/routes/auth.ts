@@ -7,10 +7,43 @@ import { AppError } from '../middleware/errorHandler.js';
 
 export const authRouter: Router = Router();
 
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]{2,}@[a-zA-Z0-9-]{2,}(?:\.[a-zA-Z0-9-]{2,})*\.[a-zA-Z]{2,}$/;
+const TYPO_DOMAINS = new Set([
+  'g.com',
+  'gm.com',
+  'gmai.com',
+  'gmial.com',
+  'gmal.com',
+  'gmail.co',
+  'yaho.com',
+  'yahho.com',
+  'hotmal.com',
+  'outlok.com',
+]);
+
 const signupSchema = z.object({
-  email: z.string().trim().email().transform((e) => e.toLowerCase()),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-  name: z.string().trim().min(1).max(80),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((e) => EMAIL_REGEX.test(e), 'Enter a valid email address')
+    .refine((e) => {
+      const domain = e.split('@')[1] ?? '';
+      return !TYPO_DOMAINS.has(domain);
+    }, 'Email domain looks misspelled (did you mean @gmail.com / @yahoo.com?)'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+    .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+    .regex(/[0-9]/, 'Password must include at least one number')
+    .regex(/[^A-Za-z0-9]/, 'Password must include at least one special character'),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Name must be at least 2 characters')
+    .max(80, 'Name must be 80 characters or fewer')
+    .regex(/[A-Za-z]/, 'Name must contain letters'),
 });
 
 const loginSchema = z.object({

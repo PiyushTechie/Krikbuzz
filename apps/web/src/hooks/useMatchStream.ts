@@ -8,7 +8,7 @@ import type {
   WsMessage,
 } from '@krikbuzz/shared';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../lib/api';
+import { api, getWsUrl } from '../lib/api';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from '../lib/offlineCache';
 
 export type ConnectionState = 'connecting' | 'live' | 'reconnecting' | 'offline';
@@ -100,9 +100,8 @@ export function useMatchStream(matchId: string) {
 
       setConnState(retryAttempt === 0 ? 'connecting' : 'reconnecting');
 
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const since = lastSeqRef.current;
-      const url = `${proto}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
+      const url = getWsUrl(`/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`);
 
       ws = new WebSocket(url);
 

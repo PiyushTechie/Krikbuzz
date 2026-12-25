@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiUrl } from '../lib/api';
 
 interface PlayerEntry {
   name: string;
@@ -193,7 +194,7 @@ export function SquadsPanel({ teamA, teamB }: Props) {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/players/photos')
+    fetch(apiUrl('/api/players/photos'))
       .then((r) => r.json())
       .then((data: { photos?: Record<string, string> }) => {
         if (active && data.photos) setPhotos(data.photos);
