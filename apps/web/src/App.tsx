@@ -10,7 +10,7 @@ import {
 } from './components/ScoreboardHeader';
 import { ToastContainer, type ToastItem, type ToastVariant } from './components/Toast';
 import { useMatchStream } from './hooks/useMatchStream';
-import { clearAuth, getStoredUser } from './lib/api';
+import { apiUrl, clearAuth, getStoredUser } from './lib/api';
 
 const MATCH_ID = 'demo';
 
@@ -78,7 +78,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/news')
+    fetch(apiUrl('/api/news'))
       .then((r) => r.json())
       .then((data: { articles?: NewsArticle[] }) => {
         if (active && Array.isArray(data.articles)) {

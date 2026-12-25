@@ -56,7 +56,13 @@ export function ScorecardPanel({ balls, scorecard, match }: Props) {
   const innBalls = cycleBalls.filter((b) => b.innings === activeInn);
   const battingTeam = activeInn === 1 ? teamA : teamB;
   const squad = activeInn === 1 ? SQUAD_A : SQUAD_B;
-  const { batters, bowlers } = computePlayerStats(innBalls);
+  const { batters: rawBatters, bowlers } = computePlayerStats(innBalls);
+  // Keep scorecard rows locked in true batting order (never reshuffle by runs!)
+  const orderIndex = (name: string) => {
+    const idx = squad.indexOf(name);
+    return idx === -1 ? 999 : idx;
+  };
+  const batters = [...rawBatters].sort((a, b) => orderIndex(a.name) - orderIndex(b.name));
 
   // Extras breakdown
   let byes = 0;

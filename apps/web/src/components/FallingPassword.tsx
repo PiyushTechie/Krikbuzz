@@ -372,10 +372,24 @@ export function FallingPassword({
     wake();
   };
 
+  const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]{2,}@[a-zA-Z0-9-]{2,}(?:\.[a-zA-Z0-9-]{2,})*\.[a-zA-Z]{2,}$/;
+  const TYPO_DOMAINS = new Set([
+    'g.com',
+    'gm.com',
+    'gmai.com',
+    'gmial.com',
+    'gmal.com',
+    'gmail.co',
+    'yaho.com',
+    'yahho.com',
+    'hotmal.com',
+    'outlok.com',
+  ]);
+
   const validateForm = (): boolean => {
     const errors: { name?: string; email?: string; password?: string } = {};
     const trimmedName = name.trim();
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
     if (mode === 'signup') {
       if (!trimmedName) {
@@ -384,19 +398,34 @@ export function FallingPassword({
         errors.name = 'Name must be at least 2 characters.';
       } else if (trimmedName.length > 80) {
         errors.name = 'Name must be 80 characters or fewer.';
+      } else if (!/[A-Za-z]/.test(trimmedName)) {
+        errors.name = 'Name must contain letters.';
       }
     }
 
+    const domain = trimmedEmail.split('@')[1] ?? '';
     if (!trimmedEmail) {
       errors.email = 'Email is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
       errors.email = 'Enter a valid email address.';
+    } else if (TYPO_DOMAINS.has(domain)) {
+      errors.email = 'Email domain looks misspelled (e.g. @gmail.com).';
     }
 
     if (!password) {
       errors.password = 'Password is required.';
-    } else if (mode === 'signup' && password.length < 6) {
-      errors.password = 'Password must be at least 6 characters.';
+    } else if (mode === 'signup') {
+      if (password.length < 8) {
+        errors.password = 'Password must be at least 8 characters.';
+      } else if (!/[A-Z]/.test(password)) {
+        errors.password = 'Include at least one uppercase letter (A-Z).';
+      } else if (!/[a-z]/.test(password)) {
+        errors.password = 'Include at least one lowercase letter (a-z).';
+      } else if (!/[0-9]/.test(password)) {
+        errors.password = 'Include at least one number (0-9).';
+      } else if (!/[^A-Za-z0-9]/.test(password)) {
+        errors.password = 'Include at least one special character (!@#$...).';
+      }
     }
 
     setFieldErrors(errors);

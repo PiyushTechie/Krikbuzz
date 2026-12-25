@@ -12,6 +12,7 @@ import { Activity, ClipboardList, Table2, Users } from 'lucide-react';
 import { AskMatchPanel } from './AskMatchPanel';
 import { BallFeed } from './BallFeed';
 import { ChatPanel } from './ChatPanel';
+import { InningsSummaryCard } from './InningsSummaryCard';
 import { OversPanel } from './OversPanel';
 import { PredictionsPanel } from './PredictionsPanel';
 import type { MatchTab } from './ScoreboardHeader';
@@ -546,17 +547,7 @@ export function MatchDetailView({
                 </div>
               ) : (
                 summaries.map((sum) => (
-                  <article key={sum.innings} className="rounded border border-emerald-200 bg-white p-4">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#009270]">
-                      Innings {sum.innings} Summary · 3 AI Highlights
-                    </h3>
-                    <p className="mt-1.5 text-sm text-slate-800">{sum.summary}</p>
-                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-slate-700">
-                      {sum.highlights.map((h, i) => (
-                        <li key={i}>{h}</li>
-                      ))}
-                    </ul>
-                  </article>
+                  <InningsSummaryCard key={sum.innings} summary={sum} />
                 ))
               )}
             </section>

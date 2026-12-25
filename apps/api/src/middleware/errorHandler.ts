@@ -34,6 +34,19 @@ export function errorHandler(
     return;
   }
 
+  // Handle malformed JSON bodies thrown by express.json()
+  if (
+    err instanceof SyntaxError &&
+    'status' in err &&
+    (err as { status?: number }).status === 400 &&
+    'body' in err
+  ) {
+    res.status(400).json({
+      error: 'Invalid JSON syntax in request body',
+    });
+    return;
+  }
+
   console.error('[api error]', err);
   res.status(500).json({ error: 'Internal server error' });
 }

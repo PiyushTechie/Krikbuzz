@@ -1,4 +1,5 @@
 import type { Ball, InningsSummary } from '@krikbuzz/shared';
+import { InningsSummaryCard } from './InningsSummaryCard';
 
 interface Props {
   balls: Ball[];
@@ -22,20 +23,7 @@ export function BallFeed({ balls, summaries, loading }: Props) {
   return (
     <section aria-label="Ball by ball commentary" className="space-y-3">
       {summaries.map((sum) => (
-        <article
-          key={`sum-${sum.innings}`}
-          className="rounded border border-emerald-200 bg-emerald-50 p-4"
-        >
-          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[#007a5e]">
-            Innings {sum.innings} Summary · AI Highlights
-          </h3>
-          <p className="mt-1.5 text-sm text-slate-800">{sum.summary}</p>
-          <ul className="mt-2 space-y-1 text-xs text-slate-700 list-disc list-inside">
-            {sum.highlights.map((h, i) => (
-              <li key={i}>{h}</li>
-            ))}
-          </ul>
-        </article>
+        <InningsSummaryCard key={`sum-${sum.innings}`} summary={sum} />
       ))}
 
       <div className="overflow-hidden rounded border border-slate-200 bg-white">
