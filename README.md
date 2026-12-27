@@ -168,6 +168,29 @@ pnpm load-test-chat
 
 ---
 
+## Test Logins
+
+| Role | Email | Password |
+|---|---|---|
+| **Admin** | `admin@krikbuzz.local` | `AdminPassword123!` *(configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD`)* |
+| **Fan** | Sign up any account via UI or `POST /api/auth/signup` | Strong password (8+ chars, upper/lower/number/symbol) |
+
+---
+
+## Feature Status
+
+- **Mandatory (M1–M7):** Auth & roles, sequenced live feed, WS replay, predictions & leaderboard, rate-limited & AI-moderated chat, non-blocking AI commentary & grounded Ask the Match, responsive mobile-first UI — **Complete**
+- **Good to Have (G1–G2):** Redis Pub/Sub 2-instance scaling with Lua leader lock, AI innings summary with 3 highlights — **Complete**
+- **Bonus:** Web Push wicket alerts, offline PWA scorecard, Voice Ask the Match — **Complete**
+
+---
+
+## AI Usage Log
+
+Built with AI coding assistance (Antigravity / Gemini) for scaffolding, TypeScript boilerplate, UI layout iterations, load-test scripting, and documentation. All architecture decisions, API contracts, security fixes, real-world debugging (O(N²) replay optimization, cycle filtering, strike rotation, Hinglish moderation), and live deployment verification were reviewed and tested end-to-end.
+
+---
+
 ## Deployment
 
 - **Frontend (`apps/web`):** Deploy to **Vercel** (Root Directory: `apps/web`, Build Command: `cd ../.. && pnpm build:shared && pnpm --filter @krikbuzz/web build`, Output Directory: `dist`, Env: `VITE_API_URL=https://<your-api-domain>`).

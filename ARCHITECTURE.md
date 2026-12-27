@@ -47,6 +47,28 @@ When a client connects to `/ws?matchId=demo&since=<lastSeq>`:
 - **Commentary:** Enqueued asynchronously via `setImmediate` after ball broadcast so AI latency never blocks live scores.
 - **Ask the Match:** TypeScript computes a structured Match Fact Sheet directly from Postgres first. Gemini answers strictly from that JSON and refuses unanswerable questions (weather, career stats, predictions). `verifyNumbersGrounded()` checks every number in the output against the fact sheet before returning it.
 
+## Data Model (PostgreSQL)
+
+| Table | Purpose | Key Constraints / Indexes |
+|---|---|---|
+| `users` | Fan & admin accounts | `email` UNIQUE, `role` ENUM (`fan`, `admin`) |
+| `matches` | Match metadata & live state | `id` PK (`'demo'`), `last_seq`, `cycle_number`, `status` |
+| `balls` | Sequenced delivery log | `UNIQUE (match_id, seq)`, index `(match_id, seq ASC)` |
+| `predictions` | Next-over fan picks | `UNIQUE (match_id, user_id, cycle_number, innings, over)` |
+| `chat_messages` | Moderated fan chat | index `(match_id, created_at DESC)` |
+| `innings_summaries` | AI innings wraps (3 highlights) | `UNIQUE (match_id, cycle_number, innings)` |
+| `push_subscriptions` | Web Push endpoints | `endpoint` UNIQUE |
+
+## Key Trade-offs
+
+| Decision | Chosen Approach | Trade-off |
+|---|---|---|
+| **Monotonic `seq`** | Postgres row lock (`FOR UPDATE`) | Slight write serialization on one match row in exchange for guaranteed gap-free, strictly increasing `seq` |
+| **Reconnect catch-up** | `since=0` loads current cycle; `since>0` loads all missed balls | Keeps initial joins `< 50 ms` even after thousands of demo balls while guaranteeing 100% replay on reconnect |
+| **AI commentary** | Async `setImmediate` queue + template fallback | Live score updates never wait on LLM latency; brief delay before commentary line fills in |
+| **Chat moderation** | Fast local blocklist + Gemini JSON classifier (fail-open on timeout) | Zero-latency blocking of obvious abuse and resilient chat uptime even under LLM rate limits |
+| **Hosting split** | Vercel (`apps/web`) + Render (`apps/api`) + Neon + Render Redis | Zero rewrite of Express/`ws`/`ioredis`; free-tier Render sleeps after idle (cold start ~25s) |
+
 ## Multi-Instance Scaling & Production Considerations
 
 - **Horizontal scaling:** Multiple API replicas share Postgres and Redis. A Redis Lua leader lock (`match:demo:sim:lock`) guarantees only one replica generates simulator balls while all replicas fan out events to their attached WebSocket clients.
