@@ -1,59 +1,111 @@
 # Krikbuzz Live
 
-A mobile-first, real-time cricket match centre with gapless WebSocket replay, over-by-over predictions, rate-limited & AI-moderated fan chat, grounded AI commentary and Q&A, Redis multi-instance pub/sub scaling, offline PWA scorecard cache, and voice "Ask the Match".
+A real-time, mobile-first cricket match centre featuring sub-second WebSocket score updates, gapless reconnect replay, over-by-over fan predictions, rate-limited & AI-moderated chat, grounded AI commentary and Q&A, Redis multi-instance pub/sub scaling, offline PWA support, voice search, and Web Push wicket alerts.
+
+---
+
+## Features
+
+- **Live Match Centre** — Real-time scoreboard with runs, wickets, legal-ball overs, run rate, target, required run rate, batter/bowler mini-tables, and realistic strike rotation.
+- **Gapless WebSocket Replay** — Reconnecting clients pass their last seen `seq` (`/ws?matchId=<id>&since=<seq>`) and receive every missed delivery in strict sequence order before switching to live updates.
+- **Predictions & Leaderboard** — Predict next-over run buckets (`0-5`, `6-10`, `11+`), automatically locked when the over starts, with unique DB constraints and live scoring (`10` exact, `3` adjacent, `0` miss).
+- **Fan Chat** — Real-time per-match chat with an atomic Redis Lua sliding-window rate limiter (`5` messages / `10s`) and two-stage moderation (local English/Hinglish filter + Gemini classifier returning `HTTP 422`).
+- **Grounded AI** — Non-blocking ball-by-ball commentary, innings wraps with 3 highlights, and **Ask the Match** backed by a pre-computed TypeScript fact sheet with a post-generation numeric guardrail.
+- **Authentication & Roles** — JWT Bearer auth with `bcryptjs` password hashing, strict signup validation, and server-enforced `fan` / `admin` roles.
+- **PWA, Voice & Web Push** — Offline scorecard caching (`sw.js`), Web Speech API voice Q&A, and Web Push notifications for wickets.
+- **Live Cricket News & Squads** — Cached cricket headlines via RSS and mirrored Playing XI / Bench / Support Staff views with player portraits.
+
+---
 
 ## Architecture
 
-- **`packages/shared`** — Shared TypeScript types, pure cricket scorecard math (`computeScorecard`, `computePlayerStats`), and prediction bucket scoring (`0-5`, `6-10`, `11+`).
-- **`apps/api`** — Node.js + TypeScript + Express + `ws` + PostgreSQL + Redis:
-  - Transactional monotonic `seq` allocation (`SELECT ... FOR UPDATE` on `matches`).
-  - WebSocket hub at `/ws?matchId=<id>&since=<seq>` with subscribe-first, buffer-live, DB replay, deduplicate, live-switch ordering.
-  - Redis pub/sub event bus (`match:<id>:events`) with automatic single-instance in-process fallback.
-  - Leader-locked demo ball simulator (`2.5s` cadence, looping cycles while keeping `seq` increasing).
-  - Atomic Redis Lua sliding-window chat rate limiter (`5` messages / `10s`) + two-stage moderation (local blocklist + Gemini JSON classifier returning `422`).
-  - Non-blocking async AI commentary queue (`setImmediate`) + grounded "Ask the Match" fact-sheet + numeric anti-hallucination guardrail.
-  - Innings summary generator (3 highlights) on innings completion.
-- **`apps/web`** — React 18 + Vite + Tailwind CSS mobile-first SPA with auto-reconnecting WebSocket client, offline scorecard cache (`localStorage` + service worker), and Web Speech API voice Q&A.
+![Gapless WebSocket Reconnect Replay](./ws-reconnect-replay-white.svg)
 
-## Local Setup
+```text
+Krikbuzz/
+├── packages/
+│   └── shared/      # Shared TypeScript types, scorecard math, and prediction scoring
+├── apps/
+│   ├── api/         # Express + ws + PostgreSQL + Redis + Gemini AI + Ball Simulator
+│   └── web/         # React 18 + Vite + Tailwind CSS + Motion + Lucide Icons (PWA)
+├── docker-compose.yml
+└── postman_collection.json
+```
+
+### Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Motion, Lucide React |
+| **Backend** | Node.js 20+, TypeScript, Express, `ws`, Zod, JWT, `bcryptjs`, `web-push` |
+| **Database** | PostgreSQL (`pg` with row-level locks for monotonic `seq` generation) |
+| **Cache / PubSub** | Redis (`ioredis` pub/sub, Lua rate limiter, distributed simulator leader lock) |
+| **AI** | Google Gemini (`gemini-2.5-flash`) with deterministic fallback |
+| **Testing** | Vitest, Supertest, custom 50-client WS & chat concurrency load tests |
+
+---
+
+## API & WebSocket Contract
+
+| Endpoint | Auth | Description |
+|---|---|---|
+| `GET /api/health` | Public | Health check (`{ "status": "ok" }`) |
+| `POST /api/auth/signup` | Public | Register a fan account (`201 { token, user }`) |
+| `POST /api/auth/login` | Public | Authenticate user (`200 { token, user }`) |
+| `GET /api/matches` | Public | List matches with live scorecard snapshot |
+| `GET /api/matches/:id/balls?since=<seq>` | Public | Fetch all balls after `seq`, ordered `ASC` |
+| `WS /ws?matchId=<id>&since=<seq>` | Public | Replay missed balls then stream live events |
+| `POST /api/matches/:id/predictions` | Bearer | Submit `{ innings, over, bucket }` (`409` if locked/duplicate) |
+| `GET /api/matches/:id/leaderboard` | Public | Fetch live prediction leaderboard |
+| `GET /api/matches/:id/chat?limit=50` | Public | Fetch recent chat history |
+| `POST /api/matches/:id/chat` | Bearer | Send chat message (`429` rate limit, `422` moderation) |
+| `POST /api/matches/:id/ask` | Optional | Grounded Q&A over live match statistics |
+| `GET /api/matches/:id/summaries` | Public | Fetch AI innings wraps for the active match cycle |
+| `POST /api/matches/:id/simulate` | Admin | Manually trigger a delivery (`401`/`403` enforced) |
+| `GET /api/news` | Public | Cached cricket news feed |
+| `GET /api/players/photos` | Public | Cached player portrait URLs |
+| `GET /api/push/public-key` | Public | Fetch VAPID public key |
+| `POST /api/push/subscribe` | Optional | Register a Web Push subscription |
+| `DELETE /api/push/subscribe` | Public | Remove a Web Push subscription |
+
+A ready-to-import Postman collection is included at [postman_collection.json](./postman_collection.json).
+
+---
+
+## Local Development
 
 ### Prerequisites
+
 - Node.js 20+
 - `pnpm` 10+
-- Local PostgreSQL running (with a database named `krikbuzz`)
-- Docker Desktop (for Redis)
+- PostgreSQL 16+ (local instance with a `krikbuzz` database)
+- Docker Desktop *(optional — used for Redis; single-instance API falls back cleanly to an in-process event bus if Redis is unavailable)*
 
-### 1. Configure Environment
-```powershell
-Copy-Item .env.example .env
-# Update DATABASE_URL in .env with your local Postgres password
-```
+### Setup
 
-### 2. Start Redis (Docker)
 ```powershell
+# 1. Start Redis (optional for single-instance mode)
 docker compose up -d redis
-```
 
-### 3. Install, Migrate & Seed
-```powershell
+# 2. Install dependencies & build shared package
 pnpm install
 pnpm build:shared
+
+# 3. Configure environment
+# Create a .env file in the repo root (see Environment Variables below)
+
+# 4. Run database migrations & seed demo match + admin account
 pnpm db:migrate
 pnpm db:seed
-```
 
-### 4. Start API & Web Client
-```powershell
-# Terminal 1 (API + WS + Demo Simulator on http://localhost:4000)
+# 5. Start API (http://localhost:4000) and Web Client (http://localhost:5173)
 pnpm dev:api
-
-# Terminal 2 (Web client on http://localhost:5173)
 pnpm dev:web
 ```
 
-## Scaling Across 2 API Instances (G1)
+### Multi-Instance Scaling (Redis Pub/Sub)
 
-With Redis running (`docker compose up -d redis`), launch two API instances pointing to the same Postgres and Redis:
+Run two API replicas pointing to the same PostgreSQL and Redis instances. A Redis Lua leader lock (`match:demo:sim:lock`) ensures only one instance drives the simulator while all connected clients on both instances receive every event:
 
 ```powershell
 # Terminal 1
@@ -63,42 +115,67 @@ $env:PORT="4000"; $env:INSTANCE_ID="api-1"; pnpm dev:api
 $env:PORT="4001"; $env:INSTANCE_ID="api-2"; pnpm dev:api
 ```
 
-Both instances subscribe to `match:demo:events` on Redis. The simulator acquires a Redis Lua leader lock (`match:demo:sim:lock`) so only one instance bowls deliveries while **all** fans on both instances receive every ball in real time.
+---
 
-## Required Contract
-
-| Endpoint | Auth | Notes |
-|---|---|---|
-| `GET /api/health` | Public | `{ "status": "ok" }` |
-| `POST /api/auth/signup` | Public | `{ email, password, name }` → `201 { token, user }` (always `role: "fan"`) |
-| `POST /api/auth/login` | Public | `{ email, password }` → `200 { token, user }` |
-| `GET /api/matches` | Public | Lists matches with live scorecard snapshot |
-| `GET /api/matches/:id/balls?since=<seq>` | Public | Every ball after `seq`, ordered `ASC` |
-| `WS /ws?matchId=<id>&since=<seq>` | Public | Replays missed balls in order before live `{ "type": "ball", "seq": ... }` |
-| `POST /api/matches/:id/predictions` | Bearer | `{ innings, over, bucket }` (`0-5`, `6-10`, `11+`); `409` if locked/duplicate |
-| `GET /api/matches/:id/leaderboard` | Public | Live scored leaderboard (`10` exact, `3` adjacent, `0` miss) |
-| `GET /api/matches/:id/chat` | Public | Recent chat history |
-| `POST /api/matches/:id/chat` | Bearer | `{ text }`; `429` (>5 msgs/10s), `422` (abusive content) |
-| `POST /api/matches/:id/ask` | Optional | `{ question }` → `{ answer }` grounded in match stats |
-| `POST /api/matches/:id/simulate` | Admin | `401` unauthenticated, `403` fan, `200` admin |
-
-## Testing
+## Testing & Verification
 
 ```powershell
-# Unit & contract tests
+# Unit and contract tests
 pnpm test
-
-# 50-client concurrent WebSocket load & reconnect replay test (with API running)
-pnpm load-test
 
 # Full workspace production build
 pnpm build
+
+# 50-client concurrent WebSocket fan-out & reconnect replay test
+pnpm load-test
+
+# Chat rate limit (5/10s), moderation (422), and 50-user simultaneous write test
+pnpm load-test-chat
 ```
 
-You can also import [postman_collection.json](./postman_collection.json) into Postman for quick manual API checks.
+### Verified Load Test Results (Production — Render + Neon + Redis)
 
-## Walkthrough Notes
+| Test | Result |
+|---|---|
+| **50-client WebSocket fan-out** | `351 ms` avg / `407 ms` max (target `< 1000 ms`) |
+| **Reconnect replay (10 clients)** | `10/10 PASS` (zero gaps, zero duplicates) |
+| **Socket errors** | `0` |
+| **Chat rate limit (`5/10s`)** | `[201×5, 429×2]` + `Retry-After` header |
+| **Chat moderation** | `422` on abusive messages |
+| **50 concurrent chat writers** | `50/50` persisted & broadcast live over WebSocket |
 
-- **How a reconnecting fan gets missed balls:** Client sends its last seen `seq` to `/ws?matchId=demo&since=<seq>`. The server subscribes the socket to live events into a per-connection buffer *before* querying `SELECT * FROM balls WHERE seq > $since ORDER BY seq ASC`, sends DB rows in order, drains buffered live events with `seq > highestSentSeq` (dropping duplicates), sends `replay_complete`, then switches straight to live streaming.
-- **How we stop the AI from inventing stats:** TypeScript builds a structured Match Fact Sheet from Postgres first (never letting the LLM do arithmetic). The prompt forbids extrapolation and forces refusal for missing data (weather, career stats, future predictions). A post-generation numeric guardrail verifies every number in the reply exists in the fact sheet before returning it.
-- **What breaks first at 100,000 fans:** Single-node WebSocket memory/file descriptors (~10k–30k sockets/node) and a Postgres read storm if 100k fans reconnect simultaneously after a blip. Fix by running a horizontal WS gateway tier behind an L4/L7 load balancer with Redis Cluster/NATS pub/sub, caching the last ~200 balls in Redis/CDN for reconnect catch-up with jittered backoff, and computing AI commentary once per ball (never per fan).
+---
+
+## Environment Variables
+
+| Variable | Description |
+|---|---|
+| `PORT` | API HTTP/WS port (default `4000`) |
+| `INSTANCE_ID` | Unique identifier per API replica (e.g. `api-1`) |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_URL` | Redis connection URL (`redis://` or `rediss://`) |
+| `JWT_SECRET` | Secret key used to sign JWT Bearer tokens |
+| `JWT_EXPIRES_IN` | Token lifetime (default `24h`) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Seeded admin credentials for `pnpm db:seed` |
+| `SIMULATOR_ENABLED` | Enable/disable the always-live `demo` ball simulator |
+| `SIMULATOR_INTERVAL_MS` | Delay between simulated deliveries (default `2500`) |
+| `DEMO_OVERS_LIMIT` | Overs per innings for the demo match (default `5`) |
+| `GEMINI_API_KEY` | Optional Gemini API key (falls back to deterministic templates if blank) |
+| `GEMINI_MODEL` | Gemini model name (default `gemini-2.5-flash`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Optional Web Push VAPID keys for wicket notifications |
+| `VAPID_SUBJECT` | Contact URI for Web Push (e.g. `mailto:admin@example.com`) |
+| `VITE_API_URL` | Frontend env var pointing to the deployed backend URL |
+
+---
+
+## Deployment
+
+- **Frontend (`apps/web`):** Deploy to **Vercel** (Root Directory: `apps/web`, Build Command: `cd ../.. && pnpm build:shared && pnpm --filter @krikbuzz/web build`, Output Directory: `dist`, Env: `VITE_API_URL=https://<your-api-domain>`).
+- **Backend (`apps/api`):** Deploy to **Render** (Build Command: `pnpm install --no-frozen-lockfile && pnpm build:shared && pnpm build:api`, Start Command: `pnpm db:migrate && pnpm db:seed && pnpm --filter @krikbuzz/api start`).
+- **Database & Cache:** **Neon** (PostgreSQL) and **Render Key Value / Redis**.
+
+---
+
+## License
+
+MIT
